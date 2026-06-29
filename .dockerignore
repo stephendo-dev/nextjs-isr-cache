@@ -1,0 +1,9 @@
+# Keep the Docker build context small and reproducible.
+**/node_modules
+**/.next
+dist
+.git
+.opencode
+*.log
+*.tsbuildinfo
+**/*.tgz

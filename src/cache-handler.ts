@@ -16,7 +16,7 @@ import { createRedisHandler } from "./handlers/redis";
 import { createGcsHandler } from "./handlers/gcs-storage";
 import { createTieredHandler } from "./handlers/tiered";
 import { serializeBuffers, deserializeBuffers } from "./helpers/buffer";
-import { debugLog } from "./helpers/tags";
+import { debugLog, extractCacheTags } from "./helpers/tags";
 
 const LOG_PREFIX = "isr-cache";
 
@@ -117,14 +117,14 @@ export class IsrCacheHandler implements NextCacheHandler {
    */
   async get(
     cacheKey: string,
-    ctx: GetIncrementalFetchCacheContext | GetIncrementalResponseCacheContext,
+    ctx?: GetIncrementalFetchCacheContext | GetIncrementalResponseCacheContext,
   ): Promise<CacheHandlerValue | null> {
     const handler = await this._getHandler();
 
     // Gather implicit tags from context (only present in fetch cache context)
     const implicitTags = [
-      ...("tags" in ctx && ctx.tags ? ctx.tags : []),
-      ...("softTags" in ctx && ctx.softTags ? ctx.softTags : []),
+      ...(ctx && "tags" in ctx && ctx.tags ? ctx.tags : []),
+      ...(ctx && "softTags" in ctx && ctx.softTags ? ctx.softTags : []),
       ...this.revalidatedTags,
     ];
 
@@ -147,7 +147,7 @@ export class IsrCacheHandler implements NextCacheHandler {
   async set(
     cacheKey: string,
     data: IncrementalCacheValue | null,
-    ctx: SetIncrementalFetchCacheContext | SetIncrementalResponseCacheContext,
+    ctx?: SetIncrementalFetchCacheContext | SetIncrementalResponseCacheContext,
   ): Promise<void> {
     if (data === null) return;
 
@@ -156,12 +156,17 @@ export class IsrCacheHandler implements NextCacheHandler {
     // Determine the kind
     const kind = data.kind;
 
-    // Extract tags (only present in fetch cache context)
-    const tags = "tags" in ctx && Array.isArray(ctx.tags) ? ctx.tags : [];
+    // Extract tags. The fetch cache provides them via ctx.tags; the response
+    // cache (APP_PAGE / APP_ROUTE / PAGES) embeds them in the cached value's
+    // x-next-cache-tags header. Merge both so revalidateTag and revalidatePath
+    // can invalidate page/route entries, not just fetch entries.
+    const ctxTags = ctx && "tags" in ctx && Array.isArray(ctx.tags) ? ctx.tags : [];
+    const headerTags = extractCacheTags(data);
+    const tags = [...new Set([...ctxTags, ...headerTags])];
 
     // Compute expiration (cacheControl only present in response cache context)
     let expireAt: number | undefined;
-    const cacheControl = "cacheControl" in ctx
+    const cacheControl = ctx && "cacheControl" in ctx
       ? (ctx as SetIncrementalResponseCacheContext).cacheControl
       : undefined;
     if (cacheControl && cacheControl.revalidate !== false) {

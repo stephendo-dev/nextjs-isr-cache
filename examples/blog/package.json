@@ -1,0 +1,27 @@
+{
+  "name": "nextjs-isr-cache-example-blog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Full-flow example app for nextjs-isr-cache (tiered Redis + GCS ISR cache).",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "ensure-bucket": "node scripts/ensure-bucket.mjs"
+  },
+  "dependencies": {
+    "@google-cloud/storage": "^7.15.0",
+    "ioredis": "^5.6.0",
+    "next": "^15.5.0",
+    "nextjs-isr-cache": "file:../..",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.9.3"
+  }
+}

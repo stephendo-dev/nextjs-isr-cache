@@ -93,6 +93,36 @@ describe("IsrCacheHandler", () => {
       const handler = new IsrCacheHandler(createTestContext());
       await expect(handler.set("key", null, { fetchCache: true })).resolves.toBeUndefined();
     });
+
+    it("stores tags from the x-next-cache-tags header for APP_PAGE entries", async () => {
+      IsrCacheHandler.configure({
+        redis: { url: "redis://localhost" },
+        gcs: { bucketName: "test" },
+      });
+      const handler = new IsrCacheHandler(createTestContext());
+
+      await handler.set(
+        "/posts/1",
+        {
+          kind: "APP_PAGE",
+          html: "<html></html>",
+          rscData: Buffer.from(""),
+          segmentData: undefined,
+          status: 200,
+          headers: { "x-next-cache-tags": "_N_T_/posts/1,posts,post:1" },
+          postponed: undefined,
+        } as any,
+        { cacheControl: { revalidate: 60 } } as any,
+      );
+
+      const { createRedisHandler } = require("../handlers/redis");
+      const redisHandler = createRedisHandler.mock.results.at(-1).value;
+      expect(redisHandler.set).toHaveBeenCalledTimes(1);
+      const [, entry] = redisHandler.set.mock.calls[0];
+      expect(entry.tags).toEqual(
+        expect.arrayContaining(["_N_T_/posts/1", "posts", "post:1"]),
+      );
+    });
   });
 
   describe("revalidateTag", () => {
